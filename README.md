@@ -19,6 +19,9 @@ US-only, web-first, first-party streaming platform. This repo is a Phase 0/1 bas
 
 Seeded catalog includes Equity Uprise Studio with one album and one episode.
 
+## Smoke test (Phase 0)
+- `./scripts/smoke.sh`
+
 ## Notes
 - OTP is mocked for local dev and logs to API console.
 - Streaming URLs in seed data are public demo HLS links (swap with your own packaged assets).
