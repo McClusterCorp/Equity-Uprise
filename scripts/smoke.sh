@@ -26,26 +26,45 @@ if [ "$ok" -ne 1 ]; then
 fi
 
 echo "[smoke] logging in as seeded admin..."
-LOGIN_JSON="$(curl -sS -X POST "$API_URL/auth/login" \
+LOGIN_RAW="$(curl -sS -w "\n%{http_code}" -X POST "$API_URL/auth/login" \
   -H "content-type: application/json" \
   -d "{\"email\":\"$ADMIN_EMAIL\",\"password\":\"$ADMIN_PASSWORD\"}")"
 
-TOKEN="$(printf '%s' "$LOGIN_JSON" | node -e '
+TOKEN="$(printf '%s' "$LOGIN_RAW" | node -e '
 let d=""; process.stdin.on("data",c=>d+=c);
 process.stdin.on("end",()=>{ try {
-  const j=JSON.parse(d);
+  const idx = d.lastIndexOf("\n");
+  const body = idx >= 0 ? d.slice(0, idx) : d;
+  const status = idx >= 0 ? d.slice(idx + 1).trim() : "";
+  const j = JSON.parse(body || "{}");
+  if (status && status !== "200") {
+    const err = j && j.error ? j.error : ("http_" + status);
+    console.error("[smoke] FAIL: login failed (" + err + ")");
+    process.exit(2);
+  }
+  if (j && j.error) {
+    console.error("[smoke] FAIL: login failed (" + j.error + ")");
+    process.exit(2);
+  }
   if(!j.token){ console.error("[smoke] FAIL: login response missing token"); process.exit(2); }
   process.stdout.write(j.token);
 } catch(e){ console.error("[smoke] FAIL: login response not valid JSON"); process.exit(3); }});
 ')"
 
 echo "[smoke] fetching /catalog/home..."
-HOME_JSON="$(curl -sS "$API_URL/catalog/home" -H "authorization: Bearer $TOKEN")"
+HOME_RAW="$(curl -sS -w "\n%{http_code}" "$API_URL/catalog/home" -H "authorization: Bearer $TOKEN")"
 
-printf '%s' "$HOME_JSON" | node -e '
+printf '%s' "$HOME_RAW" | node -e '
 let d=""; process.stdin.on("data",c=>d+=c);
 process.stdin.on("end",()=>{ try {
-  const j=JSON.parse(d);
+  const idx = d.lastIndexOf("\n");
+  const body = idx >= 0 ? d.slice(0, idx) : d;
+  const status = idx >= 0 ? d.slice(idx + 1).trim() : "";
+  if (status && status !== "200") {
+    console.error("[smoke] FAIL: /catalog/home HTTP " + status);
+    process.exit(1);
+  }
+  const j=JSON.parse(body || "{}");
   const featured = Array.isArray(j.featured) ? j.featured : [];
   const items = featured[0] && Array.isArray(featured[0].items) ? featured[0].items : [];
   if(items.length < 1){

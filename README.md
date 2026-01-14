@@ -22,6 +22,74 @@ Seeded catalog includes Equity Uprise Studio with one album and one episode.
 ## Smoke test (Phase 0)
 - `./scripts/smoke.sh`
 
+## Phase 0 Definition of Done
+- Bring up services:
+  - Command:
+    ```bash
+    docker compose up -d
+    ```
+  - Expected output:
+    ```
+    [+] Running 6/6
+    ```
+- Verify containers are up:
+  - Command:
+    ```bash
+    docker compose ps --format "table {{.Service}}\t{{.Status}}"
+    ```
+  - Expected output:
+    ```
+    SERVICE   STATUS
+    postgres  Up
+    redis     Up
+    minio     Up
+    api       Up
+    web       Up
+    worker    Up
+    ```
+- Verify seeded counts:
+  - Command:
+    ```bash
+    docker compose exec -T postgres psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" \
+      -c "select (select count(*) from users) as users, (select count(*) from assets) as assets, (select count(*) from creators) as creators;"
+    ```
+  - Expected output:
+    ```
+     users | assets | creators
+    -------+--------+----------
+         2 |      2 |        1
+    (1 row)
+    ```
+- Verify /catalog/home auth gating:
+  - Command:
+    ```bash
+    curl -sS http://localhost:8080/catalog/home
+    ```
+  - Expected output:
+    ```
+    {"error":"missing_token"}
+    ```
+- Verify login returns token:
+  - Command:
+    ```bash
+    curl -sS -X POST http://localhost:8080/auth/login \
+      -H "content-type: application/json" \
+      -d '{"email":"admin@equityuprise.local","password":"Admin123!"}'
+    ```
+  - Expected output:
+    ```
+    {"token":"<jwt>","user":{"id":"<uuid>","email":"admin@equityuprise.local","role":"super_admin","tier":"paid"}}
+    ```
+- Verify smoke test:
+  - Command:
+    ```bash
+    ./scripts/smoke.sh
+    ```
+  - Expected output:
+    ```
+    [smoke] PASS
+    ```
+
 ## Notes
 - OTP is mocked for local dev and logs to API console.
 - Streaming URLs in seed data are public demo HLS links (swap with your own packaged assets).
