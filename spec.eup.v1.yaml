@@ -1,0 +1,192 @@
+product:
+  name: "Equity Uprise (E=UP)"
+  definition: "US-only, web-first, first-party streaming platform (audio+video) with creator onboarding (invite+gov-ID verification), member free/paid tiers, and admin-grade analytics with auditable accounting primitives."
+  north_star: "E=UP is the primary and authoritative destination for streaming (no external DSP distribution)."
+  launch_constraint: "United States, web-first, built to scale to mobile/TV without re-architecture."
+
+golden_path_demo_v1_acceptance:
+  - "Member signs up (email+password + phone OTP) and lands in Home."
+  - "Member streams Equity Uprise Studio one album and one episode end-to-end."
+  - "Free member receives house ads; paid member does not; premium gating works."
+  - "Creator invited/applies -> submits gov ID -> moderator verifies -> creator uploads -> moderator approves -> publish."
+  - "Admin exports 7-day report pack and can explain metrics from raw events."
+
+change_control:
+  rule: "No feature enters Phase 0–1 unless required for Golden-path demo. Scope is zero-sum inside a phase."
+  template_fields:
+    - title
+    - phase_target
+    - why_now
+    - impacted_checklist_items
+    - scope_tradeoff
+    - data_model_impact
+    - security_privacy_impact
+    - operational_impact
+    - acceptance_test
+
+explicit_non_goals_v1:
+  playback_media:
+    - "Offline downloads"
+    - "DRM (Widevine/FairPlay) in beta"
+    - "DASH (v1 is HLS only)"
+    - "HEVC/AV1 (v1 is H.264 only)"
+    - "Opus/FLAC (v1 is AAC only)"
+  platforms_casting:
+    - "Native iOS/Android apps"
+    - "TV apps (Roku/Apple TV/Android TV)"
+    - "Chromecast/AirPlay casting (deferred to Phase 6)"
+  ads:
+    - "Third-party ad networks / programmatic RTB"
+    - "Complex attribution / multi-touch marketing analytics"
+  payments_plans:
+    - "Multiple paid tiers, trials, family/student plans, coupons"
+    - "Creator subscription monetization beyond verified-creator concept"
+  distribution:
+    - "External DSP distribution"
+  ml_personalization:
+    - "Advanced ML recommenders (v1 is rule-based/co-consumption only)"
+
+roles:
+  member:
+    auth: ["email_password", "phone_otp_sms", "phone_otp_voice_fallback"]
+    tiers:
+      free: "ad-supported"
+      paid: "$10/month, no ads + access to Premium"
+    recovery: ["email_reset", "phone_otp"]
+    session_duration_days: 30
+    concurrency:
+      max_active_streams: 1
+      second_device_flow: "Show 'Continue here?' on new device; on confirm, stop other stream."
+  creator:
+    onboarding: ["invite_only_initially", "later_application_flow"]
+    verification: "manual review + government-issued ID only"
+    id_handling:
+      storage: "encrypted"
+      access: ["super_admin", "moderator"]
+      retention_days_after_verification: 30
+    publishing:
+      unverified: "admin approval per release"
+      verified: "streamlined publishing (still subject to policy enforcement)"
+  admin:
+    roles:
+      super_admin: "all powers incl billing/critical settings and refunds"
+      moderator: "approve creators, approve/reject uploads, unpublish, handle reports; cannot change billing/critical settings"
+    session_duration_days: 7
+
+content_scope_day_one:
+  audio: ["tracks", "albums", "podcasts", "multiple_quality_levels", "ads_between_tracks_free_tier"]
+  video: ["films", "series_seasons_episodes", "trailers_clips_music_videos", "multiple_resolutions", "english_captions_only_launch"]
+  upload_caps_beta_defaults:
+    max_video_length_hours: 1
+    max_file_size_gb: 1
+
+premium_policy:
+  enforced_by:
+    - "Equity Uprise Studio defaults to Premium"
+    - "per-asset premium flag override"
+
+ads_revenue_refunds:
+  ads_posture:
+    - "House ads first (E=UP promos)"
+    - "Expand to direct partner contracts (not ad networks)"
+    - "Dynamic ad breaks (rules-based per session/user)"
+  moderation_sla_hours_beta_goal: 72
+  additional_revenue: ["ad production service (charge to shoot)", "ad delivery (charge to run)"]
+  refund_policy:
+    window_days: 7
+    allowed_only_if:
+      - "no_billable_events_70_percent_completion"
+      - "total_watch_listen_minutes_lte_30"
+
+monetization_exclusivity:
+  revenue_split: "50/50"
+  ownership: "creators retain ownership; no rights transfer"
+  exclusivity: "forever unless terminated by mutual agreement"
+  enforcement_carveouts:
+    - "Immediate unpublish/takedown for policy/DMCA/safety violations"
+    - "Delist/unlist temporarily for investigation without terminating exclusivity"
+
+accounting_rules_locked:
+  play_start_seconds: 3
+  billable_event_rule:
+    completion_percent: 70
+    time_based_only: true
+    scrubbing_counts: false
+  subscription_allocation_model:
+    weights:
+      billable_plays: 0.5
+      billable_minutes: 0.5
+
+discovery_ux_scope_v1:
+  required_surfaces: ["browse_featured_rows", "search_titles_creators_descriptions"]
+  recommendations_mvp: ["continue_watching_listening", "trending", "because_you_watched_listened_co_consumption"]
+
+analytics_posture_locked:
+  data_depth: "maximum visibility incl user-level timelines and IP/device/IP logging"
+  retention_schedule:
+    raw_ip_device_logs_days: 90
+    pseudonymized_logs_years: 2
+    aggregated_indefinite: true
+    financial_admin_audit_logs_years: 7
+  integrity_rules:
+    client_event_id_required: true
+    accounting_source_of_truth: "client + server logs with reconciliation"
+    timestamps: "stored_utc_display_local"
+
+technical_guardrails_locked:
+  streaming_packaging:
+    packaging: "HLS only"
+    video_codec: "H.264 only"
+    audio_codec: "AAC only"
+    drm_beta: "none (short-lived playback tokens + signed URLs)"
+    casting: "deferred to Phase 6"
+  identity_providers:
+    otp: "AWS toll-free SMS + voice fallback behind provider abstraction"
+  governance:
+    dmca_intake: ["public web form", "compliance email inbox"]
+    appeals: true
+  ops_baseline:
+    backups: "nightly automated, retain 30 days, restore procedure tested"
+    backup_location: "second on-prem Dell server isolated from primary"
+    observability_phase0: ["structured logs", "metrics", "error tracking"]
+
+deployment_baseline_locked:
+  standard: "Docker Compose"
+  phase0_2_services: ["postgresql", "redis", "minio", "api", "web", "worker_ffmpeg_transcode_package"]
+  analytics_services_when_needed: ["clickhouse", "posthog", "grafana_or_metabase"]
+
+phased_build_plan:
+  phase_0:
+    objective: "protected web app + roles + seeded Equity Uprise Studio catalog"
+    deliverables:
+      - "repo structure (web + API + worker)"
+      - "payments baseline: Square subscriptions ($10/mo)"
+      - "auth: email/password + phone OTP (AWS toll-free SMS + voice fallback)"
+      - "RBAC: Member/Creator/Moderator/Super Admin"
+      - "seed: Equity Uprise Studio creator + 1 album + 1 episode metadata"
+      - "audit logs for admin actions"
+    done_when:
+      - "member can sign up/login and view seeded album/episode"
+      - "admin can login and access admin console"
+      - "RBAC blocks unauthorized routes"
+  phase_1:
+    objective: "playback reliability + HLS packaging + captions"
+    deliverables:
+      - "upload originals to MinIO"
+      - "transcode + package (HLS)"
+      - "audio album playback"
+      - "video episode playback"
+      - "English captions/subtitles supported"
+    done_when:
+      - "member streams seeded album + episode end-to-end"
+      - "captions can be enabled"
+  phase_2:
+    objective: "creator onboarding + verification + moderation"
+  phase_3:
+    objective: "subscription + house ads"
+  phase_4:
+    objective: "analytics + exports (boardroom-ready)"
+  phase_5:
+    objective: "per-stream accounting + creator statements"
+  phase_6:
+    objective: "devices expansion without re-architecture"
