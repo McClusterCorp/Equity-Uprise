@@ -1,55 +1,62 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-API_URL=${API_URL:-http://localhost:8080}
-ADMIN_EMAIL=${ADMIN_EMAIL:-admin@equityuprise.local}
-ADMIN_PASSWORD=${ADMIN_PASSWORD:-Admin123!}
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+cd "$ROOT"
 
-fail() {
-  echo "smoke: $1" >&2
-  exit 1
-}
+API_URL="${API_URL:-http://localhost:8080}"
+ADMIN_EMAIL="${ADMIN_EMAIL:-admin@equityuprise.local}"
+ADMIN_PASSWORD="${ADMIN_PASSWORD:-Admin123!}"
 
-docker compose up -d
+echo "[smoke] bringing up docker services..."
+docker compose up -d >/dev/null
 
-for _ in $(seq 1 30); do
-  if curl -sSf "$API_URL/health" >/dev/null; then
+echo "[smoke] waiting for API at $API_URL ..."
+ok=0
+for i in $(seq 1 60); do
+  if curl -sS --max-time 2 "$API_URL/" >/dev/null 2>&1; then
+    ok=1
     break
   fi
-  sleep 2
+  sleep 1
 done
+if [ "$ok" -ne 1 ]; then
+  echo "[smoke] FAIL: API not reachable at $API_URL after 60s" >&2
+  exit 1
+fi
 
-curl -sSf "$API_URL/health" >/dev/null || fail "api not healthy at $API_URL"
+echo "[smoke] logging in as seeded admin..."
+LOGIN_JSON="$(curl -sS -X POST "$API_URL/auth/login" \
+  -H "content-type: application/json" \
+  -d "{\"email\":\"$ADMIN_EMAIL\",\"password\":\"$ADMIN_PASSWORD\"}")"
 
-login_json=$(curl -sSf -X POST "$API_URL/auth/login" \
-  -H "Content-Type: application/json" \
-  -d "{\"email\":\"$ADMIN_EMAIL\",\"password\":\"$ADMIN_PASSWORD\"}")
+TOKEN="$(printf '%s' "$LOGIN_JSON" | node -e '
+let d=""; process.stdin.on("data",c=>d+=c);
+process.stdin.on("end",()=>{ try {
+  const j=JSON.parse(d);
+  if(!j.token){ console.error("[smoke] FAIL: login response missing token"); process.exit(2); }
+  process.stdout.write(j.token);
+} catch(e){ console.error("[smoke] FAIL: login response not valid JSON"); process.exit(3); }});
+')"
 
-token=$(printf '%s' "$login_json" | python - <<'PY'
-import json
-import sys
+echo "[smoke] fetching /catalog/home..."
+HOME_JSON="$(curl -sS "$API_URL/catalog/home" -H "authorization: Bearer $TOKEN")"
 
-data = json.load(sys.stdin)
-token = data.get("token")
-if not token:
-    raise SystemExit("missing token in login response")
-print(token)
-PY
-)
+printf '%s' "$HOME_JSON" | node -e '
+let d=""; process.stdin.on("data",c=>d+=c);
+process.stdin.on("end",()=>{ try {
+  const j=JSON.parse(d);
+  const featured = Array.isArray(j.featured) ? j.featured : [];
+  const items = featured[0] && Array.isArray(featured[0].items) ? featured[0].items : [];
+  if(items.length < 1){
+    console.error("[smoke] FAIL: featured items empty or missing");
+    process.exit(1);
+  }
+  console.log("[smoke] OK: featured items =", items.length);
+} catch(e){
+  console.error("[smoke] FAIL: /catalog/home not valid JSON");
+  process.exit(1);
+}});
+'
 
-catalog_json=$(curl -sSf "$API_URL/catalog/home" -H "Authorization: Bearer $token")
-
-printf '%s' "$catalog_json" | python - <<'PY'
-import json
-import sys
-
-data = json.load(sys.stdin)
-featured = data.get("featured") or []
-items = []
-for block in featured:
-    items.extend(block.get("items") or [])
-if len(items) < 1:
-    raise SystemExit("no featured items returned")
-PY
-
-echo "smoke: ok"
+echo "[smoke] PASS"
