@@ -60,14 +60,14 @@ Seeded catalog includes Equity Uprise Studio with one album and one episode.
          2 |      2 |        1
     (1 row)
     ```
-- Verify /catalog/home auth gating:
+- Verify /catalog/home is public:
   - Command:
     ```bash
     curl -sS http://localhost:8080/catalog/home
     ```
   - Expected output:
     ```
-    {"error":"missing_token"}
+    {"featured":[{"title":"Equity Uprise Studio","items":[{"id":"<uuid>","type":"album","title":"Uprise Vol. 1"}]}]}
     ```
 - Verify login returns token:
   - Command:
